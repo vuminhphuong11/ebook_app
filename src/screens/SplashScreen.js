@@ -1,13 +1,25 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SplashScreen({ navigation }) {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      // Dùng replace để xóa Splash khỏi lịch sử chuyển trang
-      navigation.replace('Login');
-    }, 2000);
-    return () => clearTimeout(timer);
+    const checkLoginStatus = async () => {
+      try {
+        const token = await AsyncStorage.getItem('access_token');
+        setTimeout(() => {
+          if (token) {
+            navigation.replace('MainTabs');
+          } else {
+            navigation.replace('Login');
+          }
+        }, 2000);
+      } catch (error) {
+        navigation.replace('Login');
+      }
+    };
+
+    checkLoginStatus();
   }, []);
 
   return (
@@ -22,5 +34,5 @@ export default function SplashScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#ffffff' },
   icon: { fontSize: 60, marginBottom: 10 },
-  title: { fontSize: 26, fontWeight: 'bold', color: '#333333' },
+  title: { fontSize: 26, fontWeight: 'bold', color: '#333333' }
 });

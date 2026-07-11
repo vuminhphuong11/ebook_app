@@ -1,51 +1,71 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView } from 'react-native';
-
-const MY_LIBRARY = [
-  {
-    id: 2,
-    title: 'Nhà Giả Kim',
-    author: 'Paulo Coelho',
-    rating: 4.9,
-    progress: '45%',
-    coverUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=400',
-  },
-  {
-    id: 1,
-    title: 'Đắc Nhân Tâm',
-    author: 'Dale Carnegie',
-    rating: 4.8,
-    progress: '80%',
-    coverUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400',
-  }
-];
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import { api } from '../api';
 
 export default function LibraryScreen({ navigation }) {
+  const [readingList, setReadingList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    fetchMyProgress();
+  }, []);
+
+  const fetchMyProgress = async () => {
+    try {
+      setLoading(true);
+      const res = await api.progress.getAll();
+      if (res && res.data) {
+        setReadingList(res.data);
+      }
+    } catch (error) {
+      console.log('Lỗi tải thư viện:', error.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>📚 Sách Đang Đọc</Text>
       
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {MY_LIBRARY.map((book) => (
-          <TouchableOpacity 
-            key={book.id}
-            style={styles.bookItem}
-            onPress={() => navigation.navigate('BookDetail', book)}
-          >
-            <Image source={{ uri: book.coverUrl }} style={styles.cover} />
-            <View style={styles.info}>
-              <Text style={styles.bookTitle}>{book.title}</Text>
-              <Text style={styles.bookAuthor}>{book.author}</Text>
-              <Text style={styles.rating}>⭐ {book.rating}</Text>
+      {loading ? (
+        <ActivityIndicator size="large" color="#007BFF" style={{ marginTop: 50 }} />
+      ) : (
+        <ScrollView 
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchMyProgress(); }} />}
+        >
+          {readingList.length === 0 ? (
+            <Text style={{ textAlign: 'center', color: '#888', marginTop: 30 }}>Bạn chưa có tiến độ đọc cuốn sách nào.</Text>
+          ) : (
+            readingList.map((item, index) => {
+              const book = item.book || {};
+              const progressPct = item.percentage ? `${item.percentage}%` : '10%';
               
-              <View style={styles.progressContainer}>
-                <View style={[styles.progressBar, { width: book.progress }]} />
-              </View>
-              <Text style={styles.progressText}>Đã đọc: {book.progress}</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+              return (
+                <TouchableOpacity 
+                  key={index}
+                  style={styles.bookItem}
+                  onPress={() => navigation.navigate('BookDetail', { slug: book.slug, id: item.bookId })}
+                >
+                  <Image source={{ uri: book.coverUrl || 'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=400' }} style={styles.cover} />
+                  <View style={styles.info}>
+                    <Text style={styles.bookTitle}>{book.title || 'Sách không tên'}</Text>
+                    <Text style={styles.bookAuthor}>Đang đọc: {item.chapter?.title || `Chương ${item.currentPage}`}</Text>
+                    
+                    <View style={styles.progressContainer}>
+                      <View style={[styles.progressBar, { width: progressPct }]} />
+                    </View>
+                    <Text style={styles.progressText}>Tiến độ: {progressPct}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -57,9 +77,8 @@ const styles = StyleSheet.create({
   cover: { width: 70, height: 100, borderRadius: 6, backgroundColor: '#eee' },
   info: { flex: 1, marginLeft: 12, justifyContent: 'space-between' },
   bookTitle: { fontSize: 17, fontWeight: 'bold', color: '#222' },
-  bookAuthor: { fontSize: 13, color: '#666' },
-  rating: { fontSize: 13, fontWeight: 'bold', color: '#FF9500' },
-  progressContainer: { height: 6, backgroundColor: '#e9ecef', borderRadius: 3, marginTop: 6 },
+  bookAuthor: { fontSize: 13, color: '#666', marginTop: 4 },
+  progressContainer: { height: 6, backgroundColor: '#e9ecef', borderRadius: 3, marginTop: 10 },
   progressBar: { height: 6, backgroundColor: '#28a745', borderRadius: 3 },
-  progressText: { fontSize: 12, color: '#28a745', fontWeight: '600', marginTop: 2 }
+  progressText: { fontSize: 12, color: '#28a745', fontWeight: '600', marginTop: 4 }
 });

@@ -1,54 +1,78 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, TextInput, TouchableOpacity, 
-  ScrollView, KeyboardAvoidingView, Platform, Alert 
+  ScrollView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator 
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api } from '../api';
 
-// Danh sách bình luận mẫu ban đầu
-const INITIAL_COMMENTS = [
-  { id: '1', user: 'Nguyễn Văn A', rating: 5, content: 'Sách rất hay, đọc xong thấy thay đổi góc nhìn nhiều!', time: '2 giờ trước' },
-  { id: '2', user: 'Trần Thị B', rating: 4, content: 'Nội dung cuốn hút, tuy nhiên phần đầu hơi chậm.', time: '1 ngày trước' }
-];
-
-export default function CommentScreen() {
-  const [comments, setComments] = useState(INITIAL_COMMENTS);
+export default function CommentScreen({ route }) {
+  const { bookId = "1", bookTitle = "Sách" } = route.params || {};
+  const [comments, setComments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  
   const [newComment, setNewComment] = useState('');
-  const [selectedStar, setSelectedStar] = useState(5); // Mặc định chọn 5 sao
+  const [selectedStar, setSelectedStar] = useState(5);
+  const [userInfo, setUserInfo] = useState({ username: 'Khách', email: '' });
 
-  // Hàm xử lý gửi đánh giá
-  const handleSendComment = () => {
+  useEffect(() => {
+    loadUserAndComments();
+  }, [bookId]);
+
+  const loadUserAndComments = async () => {
+    try {
+      setLoading(true);
+      // Lấy thông tin user đã đăng nhập
+      const userStr = await AsyncStorage.getItem('user_info');
+      if (userStr) {
+        setUserInfo(JSON.parse(userStr));
+      }
+
+      // Gọi API lấy danh sách review của sách từ Backend
+      const res = await api.reviews.getList(bookId);
+      if (res && res.data) {
+        setComments(res.data);
+      }
+    } catch (error) {
+      console.log('Lỗi tải đánh giá:', error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendComment = async () => {
     if (!newComment.trim()) {
       Alert.alert('Thông báo', 'Vui lòng nhập nội dung nhận xét của bạn!');
       return;
     }
 
-    const newEntry = {
-      id: Date.now().toString(),
-      user: 'Bạn (Minh Phương)', // Tên người dùng hiện tại
-      rating: selectedStar,
-      content: newComment.trim(),
-      time: 'Vừa xong'
-    };
-
-    // Thêm nhận xét mới vào đầu danh sách
-    setComments([newEntry, ...comments]);
-    setNewComment('');
-    Alert.alert('Thành công', 'Cảm ơn bạn đã gửi đánh giá!');
+    try {
+      setSubmitting(true);
+      // Gọi API gửi review mới lên server
+      const res = await api.reviews.create(bookId, selectedStar, newComment.trim());
+      
+      if (res) {
+        Alert.alert('Thành công', 'Cảm ơn bạn đã gửi đánh giá!');
+        setNewComment('');
+        // Tải lại danh sách review để thấy bài mới của mình
+        loadUserAndComments();
+      }
+    } catch (error) {
+      Alert.alert('Lỗi', error.message || 'Bạn cần đăng nhập để gửi đánh giá hoặc bạn đã đánh giá sách này rồi.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
-      style={styles.container}
-    >
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>⭐ Đánh Giá & Bình Luận</Text>
+        <Text style={styles.title}>⭐ Đánh Giá: {bookTitle}</Text>
 
-        {/* --- KHUNG NGƯỜI DÙNG VIẾT ĐÁNH GIÁ --- */}
         <View style={styles.writeBox}>
-          <Text style={styles.subTitle}>Viết nhận xét của bạn:</Text>
+          <Text style={styles.subTitle}>Viết nhận xét của {userInfo.username}:</Text>
           
-          {/* Bộ chọn số Sao */}
           <View style={styles.starRow}>
             <Text style={{ fontSize: 15, color: '#333', marginRight: 10 }}>Chọn điểm:</Text>
             {[1, 2, 3, 4, 5].map((star) => (
@@ -60,7 +84,6 @@ export default function CommentScreen() {
             ))}
           </View>
 
-          {/* Ô nhập bình luận */}
           <TextInput
             style={styles.input}
             placeholder="Hãy chia sẻ cảm nhận của bạn về cuốn sách này..."
@@ -71,29 +94,38 @@ export default function CommentScreen() {
             onChangeText={setNewComment}
           />
 
-          <TouchableOpacity style={styles.sendBtn} onPress={handleSendComment}>
-            <Text style={styles.sendBtnText}>GỬI ĐÁNH GIÁ</Text>
+          <TouchableOpacity 
+            style={[styles.sendBtn, submitting && { backgroundColor: '#80bdff' }]} 
+            onPress={handleSendComment}
+            disabled={submitting}
+          >
+            {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.sendBtnText}>GỬI ĐÁNH GIÁ</Text>}
           </TouchableOpacity>
         </View>
 
-        {/* --- DANH SÁCH BÌNH LUẬN --- */}
         <Text style={[styles.subTitle, { marginTop: 10, marginBottom: 12 }]}>
           Cộng đồng nhận xét ({comments.length}):
         </Text>
 
-        {comments.map((item) => (
-          <View key={item.id} style={styles.commentCard}>
-            <View style={styles.commentHeader}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{item.user.charAt(0)}</Text></View>
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.userName}>{item.user}</Text>
-                <Text style={styles.timeText}>{item.time}</Text>
+        {loading ? (
+          <ActivityIndicator size="large" color="#007BFF" />
+        ) : comments.length === 0 ? (
+          <Text style={{ textAlign: 'center', color: '#888', marginTop: 10 }}>Chưa có đánh giá nào cho sách này. Hãy là người đầu tiên!</Text>
+        ) : (
+          comments.map((item) => (
+            <View key={item.id} style={styles.commentCard}>
+              <View style={styles.commentHeader}>
+                <View style={styles.avatar}><Text style={styles.avatarText}>{(item.user?.username || 'U').charAt(0).toUpperCase()}</Text></View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.userName}>{item.user?.username || 'Người dùng ẩn danh'}</Text>
+                  <Text style={styles.timeText}>{new Date(item.createdAt).toLocaleDateString('vi-VN')}</Text>
+                </View>
+                <Text style={styles.userStar}>{'⭐'.repeat(item.rating || 5)}</Text>
               </View>
-              <Text style={styles.userStar}>{'⭐'.repeat(item.rating)}</Text>
+              <Text style={styles.commentContent}>{item.content}</Text>
             </View>
-            <Text style={styles.commentContent}>{item.content}</Text>
-          </View>
-        ))}
+          ))
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -101,17 +133,13 @@ export default function CommentScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, backgroundColor: '#f8f9fa' },
-  title: { fontSize: 22, fontWeight: 'bold', marginBottom: 16, color: '#1a1a1a' },
+  title: { fontSize: 20, fontWeight: 'bold', marginBottom: 16, color: '#1a1a1a' },
   subTitle: { fontSize: 16, fontWeight: '600', color: '#333', marginBottom: 8 },
-  
-  // Khung viết bình luận
   writeBox: { backgroundColor: '#fff', padding: 16, borderRadius: 12, marginBottom: 20, elevation: 2, borderWidth: 1, borderColor: '#eee' },
   starRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   input: { backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 8, padding: 12, fontSize: 15, textAlignVertical: 'top', minHeight: 80, marginBottom: 12 },
   sendBtn: { backgroundColor: '#007BFF', paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
   sendBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
-
-  // Card hiển thị bình luận
   commentCard: { backgroundColor: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, borderBottomWidth: 1, borderColor: '#eee' },
   commentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#6c757d', justifyContent: 'center', alignItems: 'center' },

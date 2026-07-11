@@ -1,27 +1,40 @@
 import React, { useState } from 'react';
 import { 
   View, Text, StyleSheet, TextInput, TouchableOpacity, 
-  Alert, KeyboardAvoidingView, Platform, ScrollView 
+  Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator 
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api } from '../api';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
-    // Kiểm tra dữ liệu rỗng
+  const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
       Alert.alert('Lỗi', 'Vui lòng nhập đầy đủ Email và Mật khẩu!');
       return;
     }
 
-    // Giả lập kiểm tra tài khoản (sau này thay bằng gọi API Backend)
-    if (email.toLowerCase() === 'admin@gmail.com' && password === '123456') {
-      Alert.alert('Thành công', 'Đăng nhập thành công!');
-      navigation.replace('MainTabs');
-    } else {
-      // Tạm thời cho phép pass hết để bạn dễ test app
-      navigation.replace('MainTabs');
+    try {
+      setLoading(true);
+      // Gọi API Đăng nhập thật từ Backend
+      const res = await api.auth.login(email.trim(), password);
+      
+      if (res && res.data) {
+        // Lưu token và thông tin user lại cho toàn app dùng
+        await AsyncStorage.setItem('access_token', res.data.accessToken);
+        await AsyncStorage.setItem('refresh_token', res.data.refreshToken);
+        await AsyncStorage.setItem('user_info', JSON.stringify(res.data.user));
+
+        Alert.alert('Thành công', `Chào mừng ${res.data.user.username} quay trở lại!`);
+        navigation.replace('MainTabs');
+      }
+    } catch (error) {
+      Alert.alert('Đăng nhập thất bại', error.message || 'Vui lòng kiểm tra lại tài khoản hoặc mật khẩu!');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -41,7 +54,7 @@ export default function LoginScreen({ navigation }) {
           <Text style={styles.label}>Email / Tài khoản</Text>
           <TextInput 
             style={styles.input}
-            placeholder="Nhập email của bạn (vd: admin@gmail.com)"
+            placeholder="reader1@bookapp.com"
             placeholderTextColor="#999"
             keyboardType="email-address"
             autoCapitalize="none"
@@ -52,7 +65,7 @@ export default function LoginScreen({ navigation }) {
           <Text style={styles.label}>Mật khẩu</Text>
           <TextInput 
             style={styles.input}
-            placeholder="Nhập mật khẩu (vd: 123456)"
+            placeholder="Test@1234"
             placeholderTextColor="#999"
             secureTextEntry={true}
             value={password}
@@ -63,8 +76,12 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.forgotText}>Quên mật khẩu?</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.loginBtn} onPress={handleLogin}>
-            <Text style={styles.loginBtnText}>ĐĂNG NHẬP</Text>
+          <TouchableOpacity 
+            style={[styles.loginBtn, loading && { backgroundColor: '#80bdff' }]} 
+            onPress={handleLogin}
+            disabled={loading}
+          >
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.loginBtnText}>ĐĂNG NHẬP</Text>}
           </TouchableOpacity>
         </View>
 
@@ -88,16 +105,10 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 15, color: '#666', marginTop: 6 },
   form: { marginBottom: 24 },
   label: { fontSize: 14, fontWeight: '600', color: '#333', marginBottom: 6 },
-  input: { 
-    height: 50, borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 10, 
-    paddingHorizontal: 16, fontSize: 16, backgroundColor: '#f9f9f9', marginBottom: 16 
-  },
+  input: { height: 50, borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 10, paddingHorizontal: 16, fontSize: 16, backgroundColor: '#f9f9f9', marginBottom: 16 },
   forgotPass: { alignSelf: 'flex-end', marginBottom: 24 },
   forgotText: { color: '#007BFF', fontSize: 14, fontWeight: '500' },
-  loginBtn: { 
-    backgroundColor: '#007BFF', height: 50, borderRadius: 10, 
-    justifyContent: 'center', alignItems: 'center', elevation: 2 
-  },
+  loginBtn: { backgroundColor: '#007BFF', height: 50, borderRadius: 10, justifyContent: 'center', alignItems: 'center', elevation: 2 },
   loginBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
   footerText: { fontSize: 15, color: '#666' },

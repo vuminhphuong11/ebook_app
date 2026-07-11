@@ -1,52 +1,96 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, ActivityIndicator } from 'react-native';
+import { api } from '../api';
 
 export default function BookDetailScreen({ route, navigation }) {
-  const { 
-    title = "Tên sách chưa xác định", 
-    author = "Dale Carnegie",
-    category = "Tâm lý",
-    rating = 4.8,
-    coverUrl = "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400"
-  } = route.params || {};
+  const { slug, id } = route.params || {};
+  const [book, setBook] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (slug) {
+      fetchBookDetail();
+    } else {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  const fetchBookDetail = async () => {
+    try {
+      setLoading(true);
+      const res = await api.books.getBySlug(slug);
+      if (res && res.data) {
+        setBook(res.data);
+      }
+    } catch (error) {
+      console.log('Lỗi tải chi tiết sách:', error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color="#007BFF" />
+      </View>
+    );
+  }
+
+  if (!book) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={{ fontSize: 16, color: '#666' }}>Không tìm thấy thông tin cuốn sách này!</Text>
+      </View>
+    );
+  }
+
+  const authorName = book.author?.username || "Ẩn danh";
+  const genreName = book.genres?.[0]?.genre?.name || "Chưa phân loại";
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Ảnh bìa sách */}
-      <Image source={{ uri: coverUrl }} style={styles.bookCover} />
+      <Image 
+        source={{ uri: book.coverUrl || "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400" }} 
+        style={styles.bookCover} 
+      />
       
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.title}>{book.title}</Text>
       
-      {/* Nhãn thể loại */}
       <View style={styles.catBadge}>
-        <Text style={styles.catText}>🏷️ Thể loại: {category}</Text>
+        <Text style={styles.catText}>🏷️ Thể loại: {genreName}</Text>
       </View>
 
-      {/* NÚT BẤM VÀO TÁC GIẢ */}
       <TouchableOpacity 
         style={styles.authorBtn}
-        onPress={() => navigation.navigate('AuthorDetail', { authorName: author })}
+        onPress={() => navigation.navigate('AuthorDetail', { authorName, authorId: book.author?.id })}
       >
-        <Text style={styles.authorBtnText}>✍️ Tác giả: <Text style={{ textDecorationLine: 'underline', fontWeight: 'bold' }}>{author}</Text></Text>
+        <Text style={styles.authorBtnText}>✍️ Tác giả: <Text style={{ textDecorationLine: 'underline', fontWeight: 'bold' }}>{authorName}</Text></Text>
         <Text style={styles.tapHint}>(Nhấn để xem tiểu sử & các sách cùng tác giả)</Text>
       </TouchableOpacity>
       
-      {/* Rating */}
       <View style={styles.ratingBadge}>
-        <Text style={styles.ratingText}>⭐ {rating} / 5.0</Text>
-        <Text style={styles.ratingSub}>• Được yêu thích nhất</Text>
+        <Text style={styles.ratingText}>⭐ 4.8 / 5.0</Text>
+        <Text style={styles.ratingSub}>• ({book._count?.chapters || 0} chương)</Text>
       </View>
 
       <Text style={styles.sectionTitle}>Giới thiệu sách:</Text>
       <Text style={styles.intro}>
-        Cuốn sách thuộc thể loại <Text style={{ fontWeight: 'bold' }}>{category}</Text> này là một kiệt tác đem đến cho bạn những tri thức sâu sắc và góc nhìn mới mẻ về cuộc sống. Nội dung lôi cuốn từ những trang đầu tiên, giúp người đọc vừa giải trí vừa đúc kết được nhiều bài học kinh nghiệm quý báu...
+        {book.description || "Cuốn sách này chưa có bài giới thiệu chi tiết."}
       </Text>
 
       <TouchableOpacity 
         style={styles.readBtn}
-        onPress={() => navigation.navigate('Reader', { title })}
+        onPress={() => navigation.navigate('Reader', { bookId: book.id || id, title: book.title, chapterNumber: 1 })}
       >
         <Text style={styles.readBtnText}>📖 BẮT ĐẦU ĐỌC NGAY</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity 
+        style={[styles.readBtn, { backgroundColor: '#007BFF', marginTop: 12 }]}
+        onPress={() => navigation.navigate('Comment', { bookId: book.id || id, bookTitle: book.title })}
+      >
+        <Text style={styles.readBtnText}>💬 XEM & VIẾT ĐÁNH GIÁ</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -59,12 +103,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: 'bold', textAlign: 'center', color: '#1a1a1a', marginBottom: 10 },
   catBadge: { backgroundColor: '#e3f2fd', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, marginBottom: 14 },
   catText: { color: '#0d6efd', fontWeight: 'bold', fontSize: 14 },
-  
-  // Nút bấm tác giả
   authorBtn: { backgroundColor: '#f1f8ff', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 10, borderWidth: 1, borderColor: '#c8e1ff', alignItems: 'center', marginBottom: 16, width: '100%' },
   authorBtnText: { fontSize: 16, color: '#0056b3' },
   tapHint: { fontSize: 12, color: '#666', marginTop: 2, fontStyle: 'italic' },
-
   ratingBadge: { flexDirection: 'row', backgroundColor: '#fff8e1', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#ffe082', marginBottom: 24 },
   ratingText: { fontSize: 15, fontWeight: 'bold', color: '#f57f17' },
   ratingSub: { fontSize: 15, color: '#7f6000', marginLeft: 6 },
